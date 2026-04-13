@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <title>FlashCam — Galerie & prise de vue</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #000;
+            font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+        }
+
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            background: #000;
+        }
+
+        /* Zone caméra */
+        .camera-area {
+            flex: 1;
+            position: relative;
+            background: #000;
+            min-height: 0;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #111;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        /* Message d'erreur caméra */
+        .camera-error-overlay {
+            position: absolute;
+            bottom: 80px;
+            left: 16px;
+            right: 16px;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(12px);
+            border-radius: 28px;
+            padding: 16px;
+            text-align: center;
+            z-index: 20;
+            border: 1px solid #ff4d4d80;
+            color: #ffb3b3;
+            font-size: 0.85rem;
+        }
+
+        .camera-error-overlay button {
+            background: #3b82f6;
+            border: none;
+            margin-top: 10px;
+            padding: 8px 18px;
+            border-radius: 40px;
+            color: white;
+            font-weight: bold;
+        }
+
+        .flash-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: white;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 15;
+            transition: opacity 0.08s;
+        }
+
+        /* Contrôles caméra (icônes) */
+        .camera-controls {
+            position: absolute;
+            bottom: 24px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 24px;
+            z-index: 25;
+        }
+
+        .icon-btn {
+            background: rgba(0,0,0,0.65);
+            backdrop-filter: blur(12px);
+            border: none;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 0.1s ease;
+            color: white;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+        }
+
+        .icon-btn:active {
+            transform: scale(0.92);
+        }
+
+        .capture-btn {
+            background: white;
+            width: 72px;
+            height: 72px;
+        }
+        .capture-btn svg circle {
+            stroke: #1e293b;
+        }
+
+        .flash-active {
+            background: #ffcc00;
+            color: black;
+        }
+
+        /* Menu galerie (hamburger) */
+        .gallery-menu-btn {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(12px);
+            border: none;
+            width: 52px;
+            height: 52px;
+            border-radius: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 60;
+            cursor: pointer;
+            color: white;
+        }
+
+        /* Panneau galerie coulissant */
+        .gallery-panel {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 100%;
+            max-width: 420px;
+            height: 100%;
+            background: #0a0f1edd;
+            backdrop-filter: blur(28px);
+            z-index: 100;
+            transform: translateX(100%);
+            transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .gallery-panel.open {
+            transform: translateX(0);
+        }
+
+        .gallery-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.15);
+        }
+
+        .scroll-modes {
+            display: flex;
+            gap: 10px;
+            padding: 12px 16px;
+            justify-content: center;
+        }
+
+        .mode-chip {
+            background: #1e293b;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 40px;
+            color: #cbd5e6;
+            font-weight: 500;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+
+        .mode-chip.active {
+            background: #3b82f6;
+            color: white;
+        }
+
+        .gallery-scroll-area {
+            flex: 1;
+            margin: 12px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 28px;
+            padding: 10px;
+            overflow: hidden;
+        }
+
+        .gallery-flex {
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+        }
+
+        .gallery-flex.vertical-mode {
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+        .gallery-flex.vertical-mode .photos-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .gallery-flex.horizontal-mode {
+            overflow-x: auto;
+            overflow-y: hidden;
+            white-space: nowrap;
+        }
+        .gallery-flex.horizontal-mode .photos-grid {
+            display: inline-flex;
+            flex-direction: row;
+            gap: 14px;
+            padding: 6px;
+        }
+
+        .gallery-flex.grid-mode {
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+        .gallery-flex.grid-mode .photos-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 14px;
+        }
+
+        .photo-card {
+            background: #11151f;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+        .horizontal-mode .photo-card {
+            width: 170px;
+            flex-shrink: 0;
+        }
+        .photo-card img {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            object-fit: cover;
+            display: block;
+            cursor: pointer;
+        }
+        .photo-actions {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 10px;
+            background: #0b0f17cc;
+            font-size: 0.7rem;
+        }
+        .delete-photo-btn {
+            background: #b91c1c;
+            border: none;
+            padding: 4px 12px;
+            border-radius: 30px;
+            color: white;
+            cursor: pointer;
+        }
+        .timestamp {
+            font-family: monospace;
+            color: #a5b4fc;
+        }
+        .empty-msg {
+            text-align: center;
+            padding: 40px;
+            color: #94a3b8;
+        }
+
+        .modal-preview {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.95);
+            backdrop-filter: blur(12px);
+            z-index: 200;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .modal-preview.active {
+            display: flex;
+        }
+        .preview-img {
+            max-width: 92vw;
+            max-height: 85vh;
+            object-fit: contain;
+            border-radius: 24px;
+        }
+
+        .import-helper {
+            position: absolute;
+            bottom: 100px;
+            right: 20px;
+            background: #0f172ae0;
+            backdrop-filter: blur(12px);
+            padding: 6px 14px;
+            border-radius: 40px;
+            font-size: 0.7rem;
+            z-index: 30;
+            color: white;
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            cursor: pointer;
+            border: 1px solid #3b82f6;
+        }
+        #fileUploadInput {
+            display: none;
+        }
+        @media (max-width: 500px) {
+            .icon-btn { width: 48px; height: 48px; }
+            .capture-btn { width: 64px; height: 64px; }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="camera-area">
+        <div class="video-container">
+            <video id="video" autoplay playsinline muted></video>
+            <div id="flashOverlay" class="flash-overlay"></div>
+            <div id="cameraErrorBox" class="camera-error-overlay" style="display: none;"></div>
+        </div>
+        <div class="camera-controls">
+            <button id="flipBtn" class="icon-btn">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 9-9m-3 6L3 3l6 6"/><path d="M3 3v6h6"/></svg>
+            </button>
+            <button id="captureBtn" class="icon-btn capture-btn">
+                <svg width="34" height="34" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="white" stroke="#1e293b" stroke-width="1.2"/><circle cx="12" cy="12" r="4" fill="#1e293b"/></svg>
+            </button>
+            <button id="flashBtn" class="icon-btn">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </button>
+        </div>
+        <!-- petit bouton import photo en cas d'échec caméra -->
+        <div id="importHelperBtn" class="import-helper">
+            📁 Importer photo
+        </div>
+        <input type="file" id="fileUploadInput" accept="image/jpeg,image/png,image/webp">
+    </div>
+
+    <button id="menuGalleryBtn" class="gallery-menu-btn">
+        <svg id="menuIcon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+
+    <div id="galleryPanel" class="gallery-panel">
+        <div class="gallery-header">
+            <h3 style="color:white;">📸 Galerie</h3>
+            <button id="closeGalleryBtn" style="background:none; border:none; font-size:1.8rem; color:white;">✕</button>
+        </div>
+        <div class="scroll-modes">
+            <button data-mode="vertical" class="mode-chip active">⬇️ Vertical</button>
+            <button data-mode="horizontal" class="mode-chip">➡️ Horizontal</button>
+            <button data-mode="grid" class="mode-chip">🔲 Grille</button>
+        </div>
+        <div class="gallery-scroll-area">
+            <div id="galleryFlex" class="gallery-flex vertical-mode">
+                <div id="photosGrid" class="photos-grid"><div class="empty-msg">📭 Aucune photo</div></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="previewModal" class="modal-preview"><img id="previewImg" class="preview-img"></div>
+</div>
+
+<script>
+    // DOM elements
+    const video = document.getElementById('video');
+    const captureBtn = document.getElementById('captureBtn');
+    const flipBtn = document.getElementById('flipBtn');
+    const flashBtn = document.getElementById('flashBtn');
+    const flashOverlay = document.getElementById('flashOverlay');
+    const cameraErrorBox = document.getElementById('cameraErrorBox');
+    const importHelper = document.getElementById('importHelperBtn');
+    const fileInput = document.getElementById('fileUploadInput');
+    const menuBtn = document.getElementById('menuGalleryBtn');
+    const galleryPanel = document.getElementById('galleryPanel');
+    const closeGallery = document.getElementById('closeGalleryBtn');
+    const photosGrid = document.getElementById('photosGrid');
+    const galleryFlex = document.getElementById('galleryFlex');
+    const previewModal = document.getElementById('previewModal');
+    const previewImg = document.getElementById('previewImg');
+    const menuIcon = document.getElementById('menuIcon');
+
+    // Variables caméra
+    let currentStream = null;
+    let currentFacing = 'user';
+    let flashEnabled = false;
+    let cameraActive = false;
+
+    // Photos storage
+    let photosArray = [];
+    const STORAGE_KEY = 'flashcam_gallery';
+
+    // Mode scroll
+    let currentMode = 'vertical';
+
+    // -------- STORAGE ----------
+    function saveToLocalStorage() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(photosArray));
+        updateCounter();
+    }
+    function loadFromLocalStorage() {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if(stored) {
+            try {
+                photosArray = JSON.parse(stored);
+                if(!Array.isArray(photosArray)) photosArray = [];
+                photosArray = photosArray.filter(p => p && p.dataURL);
+            } catch(e) { photosArray = []; }
+        } else { photosArray = []; }
+        renderGallery();
+    }
+    function updateCounter() {
+        const header = document.querySelector('.gallery-header h3');
+        if(header) header.innerHTML = `📸 Galerie (${photosArray.length})`;
+    }
+
+    function renderGallery() {
+        photosGrid.innerHTML = '';
+        if(photosArray.length === 0) {
+            photosGrid.innerHTML = '<div class="empty-msg">✨ Aucune photo. Prenez un clic ou importez !</div>';
+            updateCounter();
+            return;
+        }
+        photosArray.forEach(photo => {
+            const card = document.createElement('div');
+            card.className = 'photo-card';
+            const img = document.createElement('img');
+            img.src = photo.dataURL;
+            img.addEventListener('click', () => openPreview(photo.dataURL));
+            const actions = document.createElement('div');
+            actions.className = 'photo-actions';
+            const timeSpan = document.createElement('span');
+            timeSpan.className = 'timestamp';
+            const d = new Date(photo.timestamp);
+            timeSpan.innerText = `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+            const delBtn = document.createElement('button');
+            delBtn.innerText = '🗑️';
+            delBtn.classList.add('delete-photo-btn');
+            delBtn.onclick = (e) => {
+                e.stopPropagation();
+                photosArray = photosArray.filter(p => p.id !== photo.id);
+                saveToLocalStorage();
+                renderGallery();
+            };
+            actions.appendChild(timeSpan);
+            actions.appendChild(delBtn);
+            card.appendChild(img);
+            card.appendChild(actions);
+            photosGrid.appendChild(card);
+        });
+        updateCounter();
+    }
+
+    function addPhoto(dataURL) {
+        const newPhoto = {
+            id: Date.now() + '-' + Math.random().toString(36).substr(2, 8),
+            dataURL: dataURL,
+            timestamp: Date.now()
+        };
+        photosArray.unshift(newPhoto);
+        saveToLocalStorage();
+        renderGallery();
+        if(navigator.vibrate) navigator.vibrate(50);
+    }
+
+    // -------- IMPORT PHOTO (SECOURS) ----------
+    function importPhotoFromFile(file) {
+        if(!file || !file.type.startsWith('image/')) {
+            alert("Fichier image requis (JPEG, PNG)");
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => addPhoto(e.target.result);
+        reader.readAsDataURL(file);
+    }
+    importHelper.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+        if(e.target.files && e.target.files[0]) importPhotoFromFile(e.target.files[0]);
+        fileInput.value = '';
+    });
+
+    // -------- CAMÉRA (avec gestion HTTPS & erreurs)---------
+    async function initCamera(facingMode) {
+        if(currentStream) {
+            currentStream.getTracks().forEach(t => t.stop());
+        }
+        // Vérifier contexte sécurisé
+        const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        if (!isSecure) {
+            cameraErrorBox.style.display = 'block';
+            cameraErrorBox.innerHTML = `🔒 <strong>Connexion non sécurisée (HTTP)</strong><br>La caméra nécessite HTTPS. Utilisez <strong>https://localhost</strong> ou importez des photos via le bouton "Importer photo".<br><button id="understoodBtn">Compris</button>`;
+            document.getElementById('understoodBtn')?.addEventListener('click', () => cameraErrorBox.style.display = 'none');
+            cameraActive = false;
+            return false;
+        }
+        try {
+            const constraints = { video: { facingMode: { exact: facingMode }, width: { ideal: 1080 } } };
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (err) {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingMode } });
+            }
+            currentStream = stream;
+            video.srcObject = stream;
+            await video.play();
+            cameraActive = true;
+            cameraErrorBox.style.display = 'none';
+            const track = stream.getVideoTracks()[0];
+            if(track?.getSettings?.().facingMode) currentFacing = track.getSettings().facingMode;
+            return true;
+        } catch (err) {
+            console.error(err);
+            cameraActive = false;
+            cameraErrorBox.style.display = 'block';
+            cameraErrorBox.innerHTML = `❌ Impossible d'accéder à la caméra.<br>Vérifiez les permissions et autorisez l'accès.<br><button id="retryCamBtn">Réessayer</button> <button id="understoodBtn2">OK</button>`;
+            document.getElementById('retryCamBtn')?.addEventListener('click', () => initCamera(currentFacing));
+            document.getElementById('understoodBtn2')?.addEventListener('click', () => cameraErrorBox.style.display = 'none');
+            return false;
+        }
+    }
+
+    async function switchCamera() {
+        if(!cameraActive) { await initCamera('user'); currentFacing='user'; return; }
+        const newMode = currentFacing === 'user' ? 'environment' : 'user';
+        currentFacing = newMode;
+        await initCamera(currentFacing);
+    }
+
+    async function takePhoto() {
+        if(!cameraActive || !video.videoWidth) {
+            alert("Caméra indisponible. Utilisez l'import d'image.");
+            return;
+        }
+        if(flashEnabled) {
+            flashOverlay.style.opacity = '0.9';
+            setTimeout(() => flashOverlay.style.opacity = '0', 120);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        addPhoto(canvas.toDataURL('image/jpeg', 0.9));
+    }
+
+    function toggleFlash() {
+        flashEnabled = !flashEnabled;
+        if(flashEnabled) flashBtn.classList.add('flash-active');
+        else flashBtn.classList.remove('flash-active');
+    }
+
+    function openPreview(src) { previewImg.src = src; previewModal.classList.add('active'); }
+    function closePreview() { previewModal.classList.remove('active'); }
+
+    // Galerie panel & modes
+    function setGalleryMode(mode) {
+        currentMode = mode;
+        galleryFlex.classList.remove('vertical-mode', 'horizontal-mode', 'grid-mode');
+        if(mode === 'vertical') galleryFlex.classList.add('vertical-mode');
+        else if(mode === 'horizontal') galleryFlex.classList.add('horizontal-mode');
+        else galleryFlex.classList.add('grid-mode');
+        renderGallery(); // refresh layout
+    }
+
+    function openPanel() {
+        galleryPanel.classList.add('open');
+        menuIcon.innerHTML = '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
+    }
+    function closePanel() {
+        galleryPanel.classList.remove('open');
+        menuIcon.innerHTML = '<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>';
+    }
+    function togglePanel() { galleryPanel.classList.contains('open') ? closePanel() : openPanel(); }
+
+    // Events
+    captureBtn.addEventListener('click', takePhoto);
+    flipBtn.addEventListener('click', switchCamera);
+    flashBtn.addEventListener('click', toggleFlash);
+    menuBtn.addEventListener('click', togglePanel);
+    closeGallery.addEventListener('click', closePanel);
+    previewModal.addEventListener('click', closePreview);
+
+    document.querySelectorAll('.mode-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.mode-chip').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            setGalleryMode(btn.getAttribute('data-mode'));
+        });
+    });
+
+    // Démarrage
+    async function start() {
+        loadFromLocalStorage();
+        await initCamera('user');
+        currentFacing = 'user';
+        setGalleryMode('vertical');
+        document.querySelector('[data-mode="vertical"]').classList.add('active');
+        // fermer galerie si clic extérieur
+        document.addEventListener('click', (e) => {
+            if(galleryPanel.classList.contains('open') && !galleryPanel.contains(e.target) && !menuBtn.contains(e.target)) closePanel();
+        });
+    }
+    start();
+</script>
+</body>
+</html>
